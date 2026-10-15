@@ -1,21 +1,33 @@
----
-title: SpatialOS Panorama Worker
-sdk: docker
-app_port: 7860
----
+# SpatialOS cloud application — predeployment candidate
 
-# SpatialOS private processing worker
+Premium property capture UI with Supabase Auth, private Storage, Postgres job leases, and a separate authenticated CPU panorama worker. The original local SQLite application is preserved separately in `spatialos-app`.
 
-A standalone CPU worker for a free-tier pilot. It is integrated with the separate `spatialos-cloud-app` and passed a real Supabase download, stitch, upload and authenticated callback test on 2026-10-15. It is **not publicly deployed yet**. The existing SQLite/Docker app remains intact. Workers can sleep, restart, or lose local disk; authoritative job state and private media live in Supabase.
+## Verified on 2026-10-15
 
-Requires WORKER_SHARED_SECRET (32+ random characters), SUPABASE_ORIGIN (HTTPS project origin), APP_ORIGIN (HTTPS frontend origin). Never commit actual values. Paid hardware is not authorized. The signed-in Hugging Face account currently requires PRO to create Docker Spaces, so that deployment path is blocked. A Render free web service is a candidate, subject to its 512 MB memory and cold-start limits. No provider uptime or maximum-capture memory guarantee has been validated.
+- Optimized Next.js build and TypeScript passed; production dependency audit reported zero vulnerabilities.
+- 24 live HTTP integration checks passed against the real Supabase project with disposable users: authentication, HTTP-only cookies, ownership isolation, private validated frame uploads, durable enqueue, real worker download/stitch/upload/callback, sanitized media metadata, private signed-media redirects, share creation/revocation, cross-origin rejection, and revocation of signed-out sessions.
+- 10 worker tests passed, including real stitching, HMAC verification, replay/busy handling, URL restrictions and lease loss.
+- Disposable test users and their media were removed after the successful test.
+- The three-frame synthetic stitching fixture used approximately 111 MiB peak RSS on the development Mac. This is not a Linux/container or maximum-capture memory benchmark.
 
-POST /jobs accepts a maximum 64 KiB JSON body: id (UUID), lease (UUID), frames (2–40 unique signed JPEG download URLs), uploadUrl (scoped signed panorama upload URL). HMAC-SHA256 signature input is the Unix timestamp in seconds, a literal period, then the exact request bytes. Headers: X-Spatial-Timestamp, X-Spatial-Signature. Five-minute timestamp skew is allowed. Id/lease pairs deduplicate retries for one hour while the process lives. The authoritative backend must enforce durable lease fencing across worker restarts.
+## Deployment
 
-Only the configured Supabase origin and spatial-private bucket are accepted. Redirects are rejected. Per-photo, total capture, output size, subprocess duration, and single-job concurrency are bounded. A second job receives 429; the dispatcher must retry using the durable queue. Input media and tokens are absent from access logs. Local scratch files are removed on completion; process termination discards them with ephemeral storage.
+Install with `npm ci --legacy-peer-deps`, then `npm run build`. Node 24 is required. `netlify.toml` declares the Next.js frontend build. Set variables from `.env.example` in the server environment; never use NEXT_PUBLIC for secret keys. The Supabase migrations are included in `supabase/migrations`; the current project already has these migrations applied.
 
-The callback contract is POST APP_ORIGIN/api/internal/worker with signed JSON containing id, lease and state (heartbeat, done, failed). The backend must authenticate the HMAC before parsing/acting, verify timestamp, fence by the current live lease, extend heartbeats, verify the uploaded object on done, and publish transactionally. Return 200 only when accepted, 409 for a lost lease. The worker heartbeat is every 15 seconds; failed heartbeat stops processing. Done callbacks are retried; a missing final callback must recover through lease expiry and durable job retry.
+Deploy the worker from the separate `spatialos-cloud-worker` folder with Docker. Set its APP_ORIGIN to the exact Netlify origin, SUPABASE_ORIGIN to the project origin, and the same WORKER_SHARED_SECRET on both hosts. The worker never receives the Supabase secret key. Set frontend WORKER_ORIGIN to the worker HTTPS origin. HTTPS test origins and credentials from local `.env.local` must not be published or archived.
 
-The worker has no database or Supabase service-role key. Scoped download/upload URLs are supplied by the authenticated dispatcher. Free-pilot storage quotas, user ownership, daily upload limits, job attempt limits and callback validation must be enforced by that backend before exposing this service.
+The currently signed-in Hugging Face account blocks Docker Spaces behind PRO. No paid plan has been selected. `render.yaml` is provided as a free-host candidate; no Render service has been created. Render free services sleep and have 512 MB RAM. Test representative phone captures and memory on that host before release.
 
-It stitches partial cylindrical panoramas; it does not reconstruct geometric 3D or guarantee seamless 360° capture.
+## Remaining release gates and limits
+
+This candidate is not publicly deployed or ready to claim production availability. Owner account onboarding, target-host secrets/configuration, phone camera testing and deployment smoke tests remain. Public signup is closed; there are no bundled login credentials. Provision the intended owner through an authorized account setup flow before launch.
+
+The worker makes partial cylindrical panoramas connected by room hotspots. It does not generate geometric 3D, a dollhouse, measurements or free-position walking. Failed overlap produces an actionable retake error.
+
+Jobs are durable and fenced, but dispatch/recovery currently happens when the authenticated dashboard polls. Cold starts can require a retry. There is no scheduled unattended dispatcher yet. Uploads are normalized to at most 2 MiB each. Storage reservations enforce 500 MiB project / 200 MiB owner budgets; failed or superseded reservations are conservatively retained. Safe garbage collection and an operator cleanup flow remain before sustained use. Shares are rate limited, but an active-link cap and history cleanup remain. Anonymous login rate records also need bounded cleanup before public exposure.
+
+Media is private. A validated request receives a signed URL valid for 10 seconds; revoking a share prevents new URLs immediately, while an already-issued URL can remain usable for that interval. Free-tier capacity and uptime are not guaranteed, and no billing upgrade is authorized.
+
+## Repository release packaging
+
+This initial browser-uploaded release keeps src/, public/ and supabase/ in the versioned web-source.tar.gz snapshot. npm prebuild verifies its SHA-256 digest and restores the source tree before Next.js builds. Full editable source is available in the original spatialos-cloud-app source package. Worker source lives at repository root alongside this web release.
