@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: spatialos-panorama-worker
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: APP_ORIGIN
+        sync: false
+      - key: SUPABASE_ORIGIN
+        sync: false
+      - key: WORKER_SHARED_SECRET
+        sync: false
