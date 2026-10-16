@@ -5,3 +5,6 @@ publish = ".next"
 NODE_VERSION = "24"
 PYTHON_VERSION = "3.12"
 NPM_FLAGS = "--legacy-peer-deps"
+
+[[plugins]]
+package = "@netlify/plugin-nextjs"
