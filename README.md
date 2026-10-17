@@ -1,33 +1,42 @@
-# SpatialOS cloud application — predeployment candidate
+# SpatialOS
 
-Premium property capture UI with Supabase Auth, private Storage, Postgres job leases, and a separate authenticated CPU panorama worker. The original local SQLite application is preserved separately in `spatialos-app`.
+Phone-first property capture with private image storage, connected panoramic tours, and a separately authenticated panorama worker.
 
-## Verified on 2026-10-15
+## Live services
 
-- Optimized Next.js build and TypeScript passed; production dependency audit reported zero vulnerabilities.
-- 24 live HTTP integration checks passed against the real Supabase project with disposable users: authentication, HTTP-only cookies, ownership isolation, private validated frame uploads, durable enqueue, real worker download/stitch/upload/callback, sanitized media metadata, private signed-media redirects, share creation/revocation, cross-origin rejection, and revocation of signed-out sessions.
-- 10 worker tests passed, including real stitching, HMAC verification, replay/busy handling, URL restrictions and lease loss.
-- Disposable test users and their media were removed after the successful test.
-- The three-frame synthetic stitching fixture used approximately 111 MiB peak RSS on the development Mac. This is not a Linux/container or maximum-capture memory benchmark.
+- App: https://spatialos-runking786.netlify.app
+- Health: https://spatialos-runking786.netlify.app/api/health
+- Worker: https://spatialos-panorama-worker.onrender.com
+- Supabase project: SpatialOS (`iltrwkodimrfomvxhkeg`)
+- Hosting is currently on free plans. The source repository is private.
 
-## Deployment
+The login page includes Google sign-in/sign-up through Supabase Auth PKCE. Google OAuth still needs a Google Cloud Web OAuth client, Supabase Google provider credentials, and an allowlisted redirect before the button can complete sign-in. See [Google Auth setup](#google-auth-setup).
 
-Install with `npm ci --legacy-peer-deps`, then `npm run build`. Node 24 is required. `netlify.toml` declares the Next.js frontend build. Set variables from `.env.example` in the server environment; never use NEXT_PUBLIC for secret keys. The Supabase migrations are included in `supabase/migrations`; the current project already has these migrations applied.
+## Google Auth setup
 
-Deploy the worker from the separate `spatialos-cloud-worker` folder with Docker. Set its APP_ORIGIN to the exact Netlify origin, SUPABASE_ORIGIN to the project origin, and the same WORKER_SHARED_SECRET on both hosts. The worker never receives the Supabase secret key. Set frontend WORKER_ORIGIN to the worker HTTPS origin. HTTPS test origins and credentials from local `.env.local` must not be published or archived.
+1. In Google Cloud Console, create an OAuth client of type **Web application**. Add `https://spatialos-runking786.netlify.app` as an authorized JavaScript origin and `https://iltrwkodimrfomvxhkeg.supabase.co/auth/v1/callback` as the authorized redirect URI.
+2. In Supabase Authentication → URL Configuration, allow `https://spatialos-runking786.netlify.app/auth/callback`.
+3. In Supabase Authentication → Sign In / Providers, enable Google and enter the Google client ID and client secret. Keep the client secret only in Supabase’s protected provider settings. Never put it in GitHub, Netlify, or browser code.
+4. New Google accounts require Supabase’s “Allow new users to sign up” setting.
 
-The currently signed-in Hugging Face account blocks Docker Spaces behind PRO. No paid plan has been selected. `render.yaml` is provided as a free-host candidate; no Render service has been created. Render free services sleep and have 512 MB RAM. Test representative phone captures and memory on that host before release.
+## Architecture
 
-## Remaining release gates and limits
+- Next.js 16 app with Supabase Auth, HTTP-only secure cookies, private Supabase Storage, and owner-scoped Postgres records.
+- The Render worker validates signed, short-lived jobs and processes bounded panorama inputs. It never receives the Supabase secret key.
+- The app issues short-lived private-media URLs only after checking ownership or a live share link.
+- `web-source.tar.gz` contains the full `src/`, `public/`, and `supabase/` web source. `npm run build` verifies the archive digest and restores it before compiling. Worker source and container files are at repository root.
 
-This candidate is not publicly deployed or ready to claim production availability. Owner account onboarding, target-host secrets/configuration, phone camera testing and deployment smoke tests remain. Public signup is closed; there are no bundled login credentials. Provision the intended owner through an authorized account setup flow before launch.
+## Local web build
 
-The worker makes partial cylindrical panoramas connected by room hotspots. It does not generate geometric 3D, a dollhouse, measurements or free-position walking. Failed overlap produces an actionable retake error.
+Requires Node 24 and Python 3.12 for local worker development.
 
-Jobs are durable and fenced, but dispatch/recovery currently happens when the authenticated dashboard polls. Cold starts can require a retry. There is no scheduled unattended dispatcher yet. Uploads are normalized to at most 2 MiB each. Storage reservations enforce 500 MiB project / 200 MiB owner budgets; failed or superseded reservations are conservatively retained. Safe garbage collection and an operator cleanup flow remain before sustained use. Shares are rate limited, but an active-link cap and history cleanup remain. Anonymous login rate records also need bounded cleanup before public exposure.
+```sh
+npm ci --legacy-peer-deps
+npm run build
+```
 
-Media is private. A validated request receives a signed URL valid for 10 seconds; revoking a share prevents new URLs immediately, while an already-issued URL can remain usable for that interval. Free-tier capacity and uptime are not guaranteed, and no billing upgrade is authorized.
+Set server values from `.env.example`; do not place Supabase secret keys in `NEXT_PUBLIC_*` variables. The repository does not contain production credentials.
 
-## Repository release packaging
+## Current limits
 
-This initial browser-uploaded release keeps src/, public/ and supabase/ in the versioned web-source.tar.gz snapshot. npm prebuild verifies its SHA-256 digest and restores the source tree before Next.js builds. Full editable source is available in the original spatialos-cloud-app source package. Worker source lives at repository root alongside this web release.
+SpatialOS creates connected partial cylindrical panorama tours from overlapping phone images. It does not yet create geometric 3D meshes, dollhouse views, measurements, or free-position walking like a full spatial scan. Capture needs physical phone validation. Free worker sleep and memory limits need testing with larger real captures. Job dispatch currently recovers while the authenticated dashboard polls; an unattended scheduler and bounded storage/rate-record cleanup are still needed before broad production use. The free services do not guarantee capacity or uptime.
