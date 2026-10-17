@@ -126,12 +126,12 @@ class Service:
         except (OSError, urllib.error.HTTPError):
             return False
 
-    def upload(self, job: dict, output: Path) -> None:
-        self.storage_url(job['uploadUrl'], upload=True)
+    def upload(self, url: str, output: Path) -> None:
+        self.storage_url(url, upload=True)
         if not 4 <= output.stat().st_size <= MAX_OUTPUT:
-            raise Rejected('Panorama exceeds limit')
+            raise Rejected('Reconstruction output exceeds limit')
         # Bounded output (40 MiB); no redirect or arbitrary upload destination.
-        request = urllib.request.Request(job['uploadUrl'], data=output.read_bytes(), method='PUT', headers={'Content-Type': 'image/jpeg'})
+        request = urllib.request.Request(url, data=output.read_bytes(), method='PUT', headers={'Content-Type': 'image/octet-stream'})
         with self.opener.open(request, timeout=60) as response:
             if response.status not in (200, 201):
                 raise Rejected('Panorama upload failed')
@@ -175,7 +175,8 @@ class Service:
             if lost.is_set():
                 raise Rejected('Lease unavailable')
             output = folder / 'panorama.jpg'
-            process = subprocess.Popen([sys.executable, str(Path(__file__).with_name('stitch.py')), str(folder), str(output)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, 'OMP_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2'})
+            model = folder / 'room.ply'
+            process = subprocess.Popen([sys.executable, str(Path(__file__).with_name('stitch.py')), str(folder), str(output), str(model)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, 'OMP_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2'})
             if lost.is_set():
                 process.kill()
             try:
@@ -186,11 +187,24 @@ class Service:
                 raise Rejected('Processing timed out')
             if process.returncode != 0 or lost.is_set():
                 raise Rejected('Capture could not be aligned')
-            self.upload(job, output)
+            model_bytes = model.stat().st_size if model.exists() else 0
+            if model_bytes:
+                # Preserve the reserved JPEG key: embed bounded PLY data in APP15
+                # segments that standard JPEG decoders safely ignore.
+                image = output.read_bytes()
+                payload = model.read_bytes()
+                chunks = [payload[i:i+60000] for i in range(0, len(payload), 60000)]
+                embedded = bytearray(image[:2])
+                for index, chunk in enumerate(chunks):
+                    block = b'SPATIALOS3D' + index.to_bytes(4, 'big') + len(chunks).to_bytes(4, 'big') + chunk
+                    embedded += b'\xff\xef' + (len(block)+2).to_bytes(2, 'big') + block
+                embedded += image[2:]
+                output.write_bytes(embedded)
+            self.upload(job['uploadUrl'], output)
             if not lost.is_set():
                 # Callback is idempotent: retry a lost response with the same lease.
                 for attempt in range(3):
-                    if self.notify(job, 'done', bytes=output.stat().st_size, projection='cylindrical'):
+                    if self.notify(job, 'done', bytes=output.stat().st_size, projection='cylindrical', modelBytes=model_bytes):
                         break
                     if attempt < 2:
                         time.sleep(2 ** attempt)
