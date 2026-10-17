@@ -131,7 +131,7 @@ class Service:
         if not 4 <= output.stat().st_size <= MAX_OUTPUT:
             raise Rejected('Reconstruction output exceeds limit')
         # Bounded output (40 MiB); no redirect or arbitrary upload destination.
-        request = urllib.request.Request(url, data=output.read_bytes(), method='PUT', headers={'Content-Type': 'image/octet-stream'})
+        request = urllib.request.Request(url, data=output.read_bytes(), method='PUT', headers={'Content-Type': 'image/jpeg'})
         with self.opener.open(request, timeout=60) as response:
             if response.status not in (200, 201):
                 raise Rejected('Panorama upload failed')
