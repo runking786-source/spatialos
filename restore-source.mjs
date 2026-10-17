@@ -3,6 +3,6 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 const archive=new URL('./web-source.tar.gz',import.meta.url);
-const expected="9d26978efa43398d93722df3c59e2f1e5d72020b4f13b8a55cdec13b3092ba10";
+const expected="9405011069fc4bf8ff60b0c59180d9be77acca5c1ae03396fab07a35e031df53";
 if(createHash('sha256').update(readFileSync(archive)).digest('hex')!==expected)throw new Error('Source snapshot checksum mismatch');
 execFileSync('tar',['-xzf',archive.pathname,'-C',new URL('.',import.meta.url).pathname],{stdio:'inherit'});

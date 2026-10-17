@@ -10,7 +10,7 @@ Phone-first property capture with private image storage, connected panoramic tou
 - Supabase project: SpatialOS (`iltrwkodimrfomvxhkeg`)
 - Hosting is currently on free plans. The source repository is private.
 
-The login page includes Google sign-in/sign-up through Supabase Auth PKCE. Google OAuth still needs a Google Cloud Web OAuth client, Supabase Google provider credentials, and an allowlisted redirect before the button can complete sign-in. See [Google Auth setup](#google-auth-setup).
+The login page supports email sign-in and email/password account creation with Supabase Auth PKCE. Personal Gmail addresses are accepted; a company domain is not required. Supabase's built-in mail sender only delivers to project team addresses and is rate-limited, so configure custom SMTP before inviting general users.
 
 ## Google Auth setup
 
